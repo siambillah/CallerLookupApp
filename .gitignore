@@ -1,0 +1,20 @@
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+captures/
+
+# IDE & OS files
+.idea/
+*.iml
+local.properties
+.DS_Store
+Thumbs.db
+
+# Keystores & Secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Stray local cache folders
+Microsoft/

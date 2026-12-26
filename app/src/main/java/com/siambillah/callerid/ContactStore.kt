@@ -6,6 +6,7 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 data class ContactInfo(
     val phone: String,
@@ -19,38 +20,40 @@ object ContactStore {
     private const val KEY_CONTACTS_JSON = "contacts_json"
 
     @Volatile
-    private var memoryCache: MutableMap<String, ContactInfo>? = null
+    private var memoryCache: ConcurrentHashMap<String, ContactInfo>? = null
 
     fun normalizePhone(raw: String): String {
         val digits = raw.replace(Regex("[^0-9]"), "")
         return if (digits.length > 10) digits.takeLast(10) else digits
     }
 
-    @Synchronized
-    private fun ensureCacheLoaded(context: Context): MutableMap<String, ContactInfo> {
+    private fun ensureCacheLoaded(context: Context): ConcurrentHashMap<String, ContactInfo> {
         memoryCache?.let { return it }
-        val map = mutableMapOf<String, ContactInfo>()
-        val raw = context.applicationContext
-            .getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_CONTACTS_JSON, null)
-        if (!raw.isNullOrBlank()) {
-            try {
-                val root = JSONObject(raw)
-                val keys = root.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val obj = root.optJSONObject(key) ?: continue
-                    map[key] = ContactInfo(
-                        phone = obj.optString("phone", key),
-                        name = obj.optString("name", ""),
-                        note = obj.optString("note", ""),
-                        tag = obj.optString("tag", "")
-                    )
-                }
-            } catch (_: Exception) {}
+        synchronized(this) {
+            memoryCache?.let { return it }
+            val map = ConcurrentHashMap<String, ContactInfo>()
+            val raw = context.applicationContext
+                .getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_CONTACTS_JSON, null)
+            if (!raw.isNullOrBlank()) {
+                try {
+                    val root = JSONObject(raw)
+                    val keys = root.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val obj = root.optJSONObject(key) ?: continue
+                        map[key] = ContactInfo(
+                            phone = obj.optString("phone", key),
+                            name = obj.optString("name", ""),
+                            note = obj.optString("note", ""),
+                            tag = obj.optString("tag", "")
+                        )
+                    }
+                } catch (_: Exception) {}
+            }
+            memoryCache = map
+            return map
         }
-        memoryCache = map
-        return map
     }
 
     @Synchronized
@@ -89,6 +92,16 @@ object ContactStore {
         persistCache(context, map)
     }
 
+    @Synchronized
+    fun removeFromLocal(context: Context, rawPhone: String) {
+        val norm = normalizePhone(rawPhone)
+        if (norm.isEmpty()) return
+        val map = ensureCacheLoaded(context)
+        if (map.remove(norm) != null) {
+            persistCache(context, map)
+        }
+    }
+
     fun syncAll(context: Context): Result<Int> {
         if (!AppConfig.isConfigured(context)) {
             return Result.failure(IllegalStateException("আগে Settings-এ Script URL ও API Key সেট করুন"))
@@ -101,7 +114,7 @@ object ContactStore {
                 return Result.failure(IllegalStateException(json.optString("error", "Sync failed")))
             }
             val arr = json.optJSONArray("contacts")
-            val newMap = mutableMapOf<String, ContactInfo>()
+            val newMap = ConcurrentHashMap<String, ContactInfo>()
             if (arr != null) {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
@@ -160,6 +173,11 @@ object ContactStore {
         note: String,
         tag: String
     ): Result<String> {
+        if (AppConfig.isReadOnlyMode(context)) {
+            return Result.failure(
+                IllegalStateException("Read-Only টিম মোড চালু আছে। সেভ/আপডেট করতে Read/Write কী ব্যবহার করুন।")
+            )
+        }
         if (!AppConfig.isConfigured(context)) {
             return Result.failure(IllegalStateException("আগে Settings-এ Script URL ও API Key সেট করুন"))
         }
@@ -185,6 +203,35 @@ object ContactStore {
         }
     }
 
+    fun deleteOnline(context: Context, phone: String): Result<String> {
+        if (AppConfig.isReadOnlyMode(context)) {
+            return Result.failure(
+                IllegalStateException("Read-Only টিম মোড চালু আছে। ডিলিট করতে Read/Write কী ব্যবহার করুন।")
+            )
+        }
+        if (!AppConfig.isConfigured(context)) {
+            return Result.failure(IllegalStateException("আগে Settings-এ Script URL ও API Key সেট করুন"))
+        }
+        return try {
+            val payload = JSONObject().apply {
+                put("key", AppConfig.getApiKey(context))
+                put("action", "delete")
+                put("phone", phone.trim())
+            }.toString()
+
+            val responseText = httpPostFollowRedirect(AppConfig.getScriptUrl(context), payload)
+            val json = JSONObject(responseText)
+            if (json.optString("status") == "ok") {
+                removeFromLocal(context, phone)
+                Result.success(json.optString("action", "deleted"))
+            } else {
+                Result.failure(IllegalStateException(json.optString("error", "ডিলিট করা যায়নি")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private fun httpGet(urlStr: String, timeoutMs: Int): String {
@@ -195,8 +242,13 @@ object ContactStore {
             readTimeout = timeoutMs
         }
         return try {
-            val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-            stream.bufferedReader().use { it.readText() }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299 && body.isBlank()) {
+                throw IllegalStateException("HTTP Error $code")
+            }
+            body
         } finally {
             conn.disconnect()
         }
@@ -222,7 +274,11 @@ object ContactStore {
                 }
             }
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            return stream.bufferedReader().use { it.readText() }
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299 && body.isBlank()) {
+                throw IllegalStateException("HTTP Error $code")
+            }
+            return body
         } finally {
             conn.disconnect()
         }

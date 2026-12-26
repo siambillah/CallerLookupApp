@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/mainScrollView"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true">
@@ -14,7 +15,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Caller Lookup v2.0"
+            android:text="Caller Lookup v3.0"
             android:textSize="24sp"
             android:textStyle="bold" />
 
@@ -73,8 +74,73 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ২. Google Sheet-এ নতুন নাম্বার সেভ / আপডেট -->
+        <!-- ২. রিসেন্ট লুকআপ হিস্ট্রি (শেষ ৫০টি) -->
         <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="2dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="রিসেন্ট লুকআপ হিস্ট্রি"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvHistoryCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:text="0/50"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnClearHistory"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="মুছুন"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvHistoryEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="এখনো কোনো অপরিচিত কলের হিস্ট্রি নেই।"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/historyContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- ৩. Google Sheet-এ নতুন নাম্বার সেভ / আপডেট -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardSaveForm"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="14dp"
@@ -188,6 +254,13 @@
                     android:layout_marginTop="6dp"
                     android:text="৩. Contacts পারমিশন (সেভ নাম্বার স্কিপের জন্য)" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnNotifAccess"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="৪. Notification Access (WhatsApp / Telegram / IMO)" />
+
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/switchSkipContacts"
                     android:layout_width="match_parent"
@@ -200,6 +273,24 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="শিটে না থাকলে Unknown পপ-আপ লুকিয়ে রাখো" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchMessagingCallerId"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="WhatsApp / Telegram / IMO কলেও পপ-আপ দেখাও" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="স্প্যাম / ব্লক কলের অ্যাকশন (ট্যাগ SPAM বা BLOCK হলে):"
+                    android:textSize="13sp" />
+
+                <Spinner
+                    android:id="@+id/spinnerSpamAction"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -260,8 +351,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:hint="আপনার নতুন API Key"
+                    android:hint="আপনার API Key (Read/Write অথবা Read-Only)"
                     android:inputType="textPassword" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchReadOnlyMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Read-Only টিম মোড (শুধু লুকআপ ও সিঙ্ক, এডিট বন্ধ)" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnSaveSettings"

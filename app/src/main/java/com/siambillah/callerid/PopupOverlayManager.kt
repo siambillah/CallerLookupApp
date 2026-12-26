@@ -92,9 +92,9 @@ object PopupOverlayManager {
             val closeBtn = TextView(appCtx).apply {
                 text = "✕"
                 setTextColor(Color.parseColor("#CBD5E1"))
-                textSize = 16f
+                textSize = 18f
                 setTypeface(null, Typeface.BOLD)
-                setPadding(12.dp(appCtx), 2.dp(appCtx), 4.dp(appCtx), 2.dp(appCtx))
+                setPadding(14.dp(appCtx), 6.dp(appCtx), 8.dp(appCtx), 6.dp(appCtx))
                 setOnClickListener { dismissInternal(appCtx) }
             }
 
@@ -156,25 +156,35 @@ object PopupOverlayManager {
                 y = AppConfig.getPopupY(appCtx)
             }
 
-            // ড্র্যাগ করে ওপর-নিচে সরানোর সাপোর্ট
+            // ড্র্যাগ করে ওপর-নিচে সরানোর সাপোর্ট (স্ক্রিনের বাইরে যাওয়া রোধসহ)
+            val maxY = (appCtx.resources.displayMetrics.heightPixels - 120.dp(appCtx)).coerceAtLeast(20)
+            val touchSlop = 6.dp(appCtx)
             var initialY = 0
             var initialTouchY = 0f
+            var moved = false
             card.setOnTouchListener { _, event ->
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
                         initialY = params.y
                         initialTouchY = event.rawY
+                        moved = false
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.y = (initialY + (event.rawY - initialTouchY).toInt()).coerceAtLeast(20)
-                        try {
-                            wm.updateViewLayout(card, params)
-                        } catch (_: Exception) {}
+                        val deltaY = (event.rawY - initialTouchY).toInt()
+                        if (kotlin.math.abs(deltaY) >= touchSlop) {
+                            moved = true
+                            params.y = (initialY + deltaY).coerceIn(20, maxY)
+                            try {
+                                wm.updateViewLayout(card, params)
+                            } catch (_: Exception) {}
+                        }
                         true
                     }
                     MotionEvent.ACTION_UP -> {
-                        AppConfig.setPopupY(appCtx, params.y)
+                        if (moved) {
+                            AppConfig.setPopupY(appCtx, params.y)
+                        }
                         true
                     }
                     else -> false
